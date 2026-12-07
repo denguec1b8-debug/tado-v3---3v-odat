@@ -1,0 +1,13 @@
+{
+  "appId": "it.viano.tadocockpit",
+  "appName": "tado Cockpit",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "tado-energy-cockpit",
+  "version": "3.0.0",
+  "description": "tado V3+ Energy Cockpit & Smart Schedule Android App",
+  "scripts": {
+    "build": "npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/core": "^6.1.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2"
+  }
+}

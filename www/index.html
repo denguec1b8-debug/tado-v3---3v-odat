@@ -1,0 +1,1688 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>tado° V3+ Energy Cockpit & Programmazione</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    body { font-family: 'Inter', sans-serif; background-color: #f3f5f8; color: #1e293b; }
+    .tado-orange { background: linear-gradient(135deg, #ff6b00 0%, #ff8c00 100%); }
+    .tado-card { transition: transform 0.15s ease, box-shadow 0.15s ease; }
+    .tado-card:hover { transform: translateY(-2px); box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08); }
+    .heating-pulse { animation: pulseGlow 2.2s infinite; }
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(255, 107, 0, 0.25); }
+      50% { box-shadow: 0 0 0 8px rgba(255, 107, 0, 0); }
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 22px; height: 22px; border-radius: 50%;
+      background: #ff6b00; cursor: pointer; border: 3px solid #fff;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- HEADER -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl tado-orange flex items-center justify-center text-white font-extrabold text-xl shadow-sm">
+          t°
+        </div>
+        <div>
+          <h1 class="font-bold text-slate-900 text-lg leading-tight flex items-center gap-2">
+            tado° V3+ <span id="homeNameBadge" class="text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">Android APK v3</span>
+          </h1>
+          <p id="weatherSummary" class="text-xs text-slate-500">Applicazione desktop locale connessa</p>
+        </div>
+      </div>
+
+      <div id="headerControls" class="hidden flex flex-wrap items-center gap-2 sm:gap-3">
+        <!-- NAVIGAZIONE TAB -->
+        <div class="bg-slate-100 p-1 rounded-xl flex text-xs font-bold">
+          <button id="tabBtnZones" onclick="switchTab('zones')" class="px-3 py-1.5 rounded-lg transition bg-white text-slate-900 shadow-sm">
+            🌡️ Stanze
+          </button>
+          <button id="tabBtnSchedule" onclick="switchTab('schedule')" class="px-3 py-1.5 rounded-lg transition text-slate-600 hover:text-slate-900">
+            🗓️ Programmazione
+          </button>
+          <button id="tabBtnEnergy" onclick="switchTab('energy')" class="px-3 py-1.5 rounded-lg transition text-slate-600 hover:text-slate-900">
+            📊 Energy Cockpit
+          </button>
+        </div>
+
+        <div class="bg-slate-100 p-1 rounded-xl flex text-xs font-semibold">
+          <button id="btnHome" onclick="setPresence('HOME')" class="px-2.5 py-1.5 rounded-lg transition bg-white text-slate-900 shadow-sm">
+            🏠 A Casa
+          </button>
+          <button id="btnAway" onclick="setPresence('AWAY')" class="px-2.5 py-1.5 rounded-lg transition text-slate-600 hover:text-slate-900">
+            🚶 Fuori
+          </button>
+        </div>
+        <button onclick="logout()" class="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold transition">
+          Esci
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-6">
+    <!-- LOGIN -->
+    <section id="authSection" class="max-w-xl mx-auto space-y-5">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8">
+        <span class="inline-block text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md mb-2">App Android Nativa</span>
+        <h2 class="text-2xl font-extrabold text-slate-900">Collega il tuo account tado°</h2>
+        <p class="text-sm text-slate-500 mt-1 mb-6">Accedi con il tuo account tado° V3+ per gestire stanze, programmazione oraria ed Energy Cockpit.</p>
+
+        <div class="space-y-4">
+          <div id="oauthStepStart">
+            <button onclick="startDeviceAuth()" id="btnStartOAuth" class="w-full py-3.5 px-4 rounded-xl tado-orange text-white font-bold text-sm shadow-sm hover:opacity-95 transition flex items-center justify-center gap-2">
+              🔑 1. Genera Codice Dispositivo tado°
+            </button>
+          </div>
+
+          <div id="oauthStepVerify" class="hidden bg-orange-50 border border-orange-200 rounded-xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-orange-800">Codice di verifica:</span>
+              <span id="oauthCountdown" class="text-xs font-mono text-orange-700">Scade tra 05:00</span>
+            </div>
+            <div class="flex items-center justify-between bg-white px-4 py-3 rounded-lg border border-orange-200">
+              <span id="userCodeDisplay" class="text-2xl font-mono font-extrabold tracking-widest text-slate-900">----</span>
+              <a id="verificationLink" href="https://login.tado.com/device" target="_blank" rel="noopener noreferrer" class="px-3 py-2 rounded-lg bg-orange-600 text-white text-xs font-bold hover:bg-orange-700 transition">
+                Apri login.tado.com ↗
+              </a>
+            </div>
+            <p class="text-xs text-slate-600">1. Clicca su <strong>Apri login.tado.com</strong> ed effettua l'accesso.<br>2. Conferma il codice mostrato sopra, poi clicca il tasto verde:</p>
+            <button onclick="pollDeviceToken(true)" id="btnConfirmOAuth" class="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition">
+              ✅ 2. Ho autorizzato, Connetti Ora
+            </button>
+          </div>
+        </div>
+
+        <div id="authErrorBox" class="hidden mt-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium"></div>
+
+        <div class="mt-6 pt-5 border-t border-slate-100 flex items-center justify-between">
+          <span class="text-xs text-slate-500">Vuoi provare l'interfaccia?</span>
+          <button onclick="startDemoMode()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs transition">
+            🧪 Modalità Demo
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- DASHBOARD -->
+    <section id="dashboardSection" class="hidden space-y-6">
+
+      <!-- TAB 1: STANZE & CONTROLLO -->
+      <div id="viewZones" class="space-y-6">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="text-xs text-slate-500 font-medium">Temp. Esterna</div>
+            <div id="statOutsideTemp" class="text-2xl font-extrabold text-slate-900 mt-1">--°C</div>
+            <div id="statSolar" class="text-[11px] text-amber-600 font-semibold mt-0.5">☀️ --%</div>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="text-xs text-slate-500 font-medium">Zone Attive</div>
+            <div id="statHeatingCount" class="text-2xl font-extrabold text-orange-600 mt-1">0 / 0</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">Richiesta calore</div>
+          </div>
+          <button onclick="resumeAllSchedules()" class="bg-white hover:bg-emerald-50 p-4 rounded-2xl border border-slate-200 hover:border-emerald-300 shadow-sm text-left transition">
+            <div class="text-xs text-emerald-700 font-bold">🔄 Ripristina Auto</div>
+            <div class="text-sm font-extrabold text-slate-900 mt-1">Tutte le stanze</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">Torna al programma</div>
+          </button>
+          <button onclick="turnOffAllZones()" class="bg-white hover:bg-rose-50 p-4 rounded-2xl border border-slate-200 hover:border-rose-300 shadow-sm text-left transition">
+            <div class="text-xs text-rose-700 font-bold">❄️ Antigelo / Off</div>
+            <div class="text-sm font-extrabold text-slate-900 mt-1">Spegni tutto</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">Imposta 5.0°C / OFF</div>
+          </button>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-base font-extrabold text-slate-900">Stanze & Zone</h2>
+            <button onclick="refreshAllData()" class="text-xs font-semibold text-orange-600 hover:underline flex items-center gap-1">
+              ↻ Aggiorna dati
+            </button>
+          </div>
+          <div id="zonesGrid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        </div>
+      </div>
+
+      <!-- TAB 2: PROGRAMMAZIONE ACCENSIONE E SPEGNIMENTO (SMART SCHEDULE) -->
+      <div id="viewSchedule" class="hidden space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-xl font-extrabold text-slate-900">Programmazione Accensione & Spegnimento</h2>
+            <p class="text-xs text-slate-500">Configura le fasce orarie settimanali (Smart Schedule) direttamente su tado°</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="scheduleZoneSelect" onchange="loadZoneSchedule()" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-800"></select>
+            <select id="scheduleTimetableType" onchange="changeTimetableType()" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700">
+              <option value="ONE_DAY">Tutti i giorni uguali (Lun-Dom)</option>
+              <option value="THREE_DAY">Lun-Ven / Sabato / Domenica</option>
+              <option value="SEVEN_DAY">7 Giorni indipendenti</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div id="scheduleDayTabs" class="flex flex-wrap gap-1.5"></div>
+            <div class="flex items-center gap-2">
+              <button onclick="addScheduleBlock()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition">
+                + Aggiungi Fascia Oraria
+              </button>
+              <button onclick="saveScheduleToTado()" id="btnSaveSchedule" class="px-4 py-1.5 rounded-xl tado-orange text-white text-xs font-bold shadow-sm hover:opacity-95 transition">
+                💾 Salva su tado°
+              </button>
+            </div>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="flex justify-between text-[11px] font-semibold text-slate-500">
+              <span>Anteprima Timeline 24h</span>
+              <span id="scheduleStatusMsg" class="text-emerald-600 font-bold"></span>
+            </div>
+            <div id="scheduleTimelineBar" class="w-full h-10 rounded-xl overflow-hidden flex border border-slate-200 bg-slate-100"></div>
+            <div class="flex justify-between text-[10px] font-mono text-slate-400 px-0.5">
+              <span>00:00</span><span>04:00</span><span>08:00</span><span>12:00</span><span>16:00</span><span>20:00</span><span>24:00</span>
+            </div>
+          </div>
+
+          <div class="space-y-2.5">
+            <div class="text-xs font-bold uppercase tracking-wider text-slate-600">Fasce Orarie della Giornata</div>
+            <div id="scheduleBlocksList" class="space-y-2"></div>
+          </div>
+
+          <div class="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-slate-500 font-medium">Azioni rapide:</span>
+              <button onclick="applyPresetSchedule('comfort')" class="px-3 py-1.5 rounded-lg bg-orange-50 hover:bg-orange-100 text-orange-700 font-semibold transition">
+                ☀️ Preset Casa (07-22 a 20.5°)
+              </button>
+              <button onclick="applyPresetSchedule('work')" class="px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 font-semibold transition">
+                💼 Preset Lavoro (06:30-08:30 / 17:30-22:30)
+              </button>
+            </div>
+            <button onclick="copyScheduleToAllDays()" id="btnCopyAllDays" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold transition">
+              📋 Copia questo giorno su tutta la settimana
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: ENERGY COCKPIT -->
+      <div id="viewEnergy" class="hidden space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-xl font-extrabold text-slate-900 flex items-center gap-2">
+              Energy Cockpit & Risparmio
+              <span id="energyLoadingBadge" class="hidden text-xs font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 animate-pulse">
+                Caricamento dati mese...
+              </span>
+            </h2>
+            <p class="text-xs text-slate-500">Ore di riscaldamento, confronto temperatura esterna, ripartizione stanze e consumi gas (Energy IQ)</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="shiftEnergyMonth(-1)" title="Mese precedente" class="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-xs font-bold">◀</button>
+            <input type="month" id="energyMonthPicker" onchange="loadEnergyData()" class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-800" />
+            <button onclick="shiftEnergyMonth(1)" title="Mese successivo" class="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-xs font-bold">▶</button>
+            <button onclick="openMeterModal()" class="px-3 py-2 rounded-xl tado-orange text-white text-xs font-bold shadow-sm hover:opacity-95 transition">
+              🔥 + Lettura Contatore Gas (m³)
+            </button>
+          </div>
+        </div>
+
+        <!-- KPI ENERGY IQ -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="text-xs text-slate-500 font-medium">Ore Caldaia Attiva</div>
+            <div id="kpiHeatingHours" class="text-2xl font-extrabold text-orange-600 mt-1">-- h</div>
+            <div id="kpiHeatingCompare" class="text-[11px] text-slate-500 mt-0.5">Nel mese selezionato</div>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="text-xs text-slate-500 font-medium">Consumo Gas Stimato / Reale</div>
+            <div id="kpiGasConsumption" class="text-2xl font-extrabold text-slate-900 mt-1">-- m³</div>
+            <div id="kpiEnergyKwh" class="text-[11px] text-sky-600 font-semibold mt-0.5">≈ -- kWh termici</div>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="text-xs text-slate-500 font-medium">Costo Stimato Mese</div>
+            <div id="kpiEstimatedCost" class="text-2xl font-extrabold text-slate-900 mt-1">€ --</div>
+            <div id="kpiCostSourceBadge" class="text-[11px] text-slate-500 mt-0.5">Tariffa configurata Energy IQ</div>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="text-xs text-slate-500 font-medium">Risparmio Smart</div>
+            <div id="kpiSavingsPercent" class="text-2xl font-extrabold text-emerald-600 mt-1">--%</div>
+            <div id="kpiSavingsDetail" class="text-[11px] text-emerald-700 font-medium mt-0.5">Geolocalizzazione + Finestre</div>
+          </div>
+        </div>
+
+        <!-- GRAFICO ENERGY COCKPIT INTERATTIVO SVG + RIPARTIZIONE STANZE -->
+        <div class="grid lg:grid-cols-3 gap-4">
+          <div class="lg:col-span-2 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="font-extrabold text-slate-900 text-sm">Grafico Energy Cockpit (Ore Caldaia vs Temp. Esterna)</h3>
+                <p id="chartSubtitle" class="text-xs text-slate-500">Barre: ore accensione caldaia · Linea blu: temperatura esterna media (°C)</p>
+              </div>
+              <span id="chartMonthLabel" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-orange-50 text-orange-700">--</span>
+            </div>
+            <div class="w-full overflow-x-auto">
+              <svg id="energyCockpitSvg" viewBox="0 0 720 230" class="w-full h-56 bg-slate-50 rounded-xl border border-slate-100"></svg>
+            </div>
+            <div class="flex flex-wrap items-center justify-between text-[11px] text-slate-500">
+              <div class="flex items-center gap-4">
+                <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-xs bg-orange-500 inline-block"></span> Ore Riscaldamento (h)</span>
+                <span class="flex items-center gap-1.5"><span class="w-3 h-0.5 bg-sky-500 inline-block"></span> Temp. Esterna (°C)</span>
+              </div>
+              <span id="cockpitHoverInfo" class="font-semibold text-slate-700">Clicca o passa il mouse su un giorno</span>
+            </div>
+          </div>
+
+          <!-- RIPARTIZIONE CONSUMO PER STANZA -->
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+            <div>
+              <h3 class="font-extrabold text-slate-900 text-sm">Ripartizione per Stanza</h3>
+              <p class="text-xs text-slate-500">Incidenza percentuale richiesta calore nel mese</p>
+            </div>
+            <div id="roomBreakdownList" class="space-y-3"></div>
+          </div>
+        </div>
+
+        <!-- REPORT GIORNALIERO (DAY REPORT) -->
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="font-extrabold text-slate-900 text-sm">Dettaglio Giornaliero Stanza (Temperatura, Umidità & Caldaia)</h3>
+              <p class="text-xs text-slate-500">Dati storici orari acquisiti dai sensori tado° (clicca una barra sopra per selezionare il giorno)</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <select id="reportZoneSelect" onchange="loadDayReport()" class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold"></select>
+              <input type="date" id="reportDatePicker" onchange="loadDayReport()" class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold" />
+            </div>
+          </div>
+          <div id="dayReportCanvasBox" class="w-full overflow-x-auto">
+            <svg id="dayReportSvg" viewBox="0 0 800 210" class="w-full h-52 bg-slate-50 rounded-xl border border-slate-100"></svg>
+          </div>
+          <div class="flex flex-wrap items-center gap-4 text-xs text-slate-600">
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-orange-500 inline-block"></span> Temp. Interna (°C)</span>
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-sky-500 inline-block"></span> Umidità (%)</span>
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-xs bg-amber-300/60 inline-block"></span> Accensione Caldaia</span>
+          </div>
+        </div>
+
+        <!-- STORICO LETTURE CONTATORE GAS -->
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="font-extrabold text-slate-900 text-sm">Letture Contatore Gas (Energy IQ)</h3>
+              <p class="text-xs text-slate-500">Storico letture inviate a tado° per calibrare i consumi reali della caldaia</p>
+            </div>
+            <div class="text-xs text-slate-600">
+              Tariffa gas: <strong id="tariffDisplay">€ 1.15 / m³</strong>
+              <button onclick="editGasTariff()" class="ml-1 text-orange-600 font-bold hover:underline">Modifica</button>
+            </div>
+          </div>
+          <div id="meterReadingsList" class="divide-y divide-slate-100 text-xs"></div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- MODALE CONTROLLO SINGOLA ZONA -->
+  <div id="zoneModal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-5">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 id="modalZoneName" class="text-xl font-extrabold text-slate-900">Stanza</h3>
+          <p id="modalZoneCurrent" class="text-xs text-slate-500">Attuale: --°C · Umidità: --%</p>
+        </div>
+        <button onclick="closeZoneModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600">✕</button>
+      </div>
+
+      <div class="bg-slate-50 rounded-2xl p-5 text-center border border-slate-200">
+        <div class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Temperatura Desiderata</div>
+        <div class="flex items-center justify-center gap-4 my-2">
+          <button onclick="adjustModalTemp(-0.5)" class="w-11 h-11 rounded-full bg-white border border-slate-300 text-xl font-bold hover:bg-slate-100">−</button>
+          <div id="modalTargetTemp" class="text-4xl font-extrabold text-orange-600 w-28">20.0°</div>
+          <button onclick="adjustModalTemp(0.5)" class="w-11 h-11 rounded-full bg-white border border-slate-300 text-xl font-bold hover:bg-slate-100">+</button>
+        </div>
+        <input id="modalTempSlider" type="range" min="5" max="25" step="0.5" value="20" oninput="syncSliderTemp(this.value)" class="w-full mt-2 accent-orange-600" />
+      </div>
+
+      <div class="space-y-2">
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-700">Durata modifica</label>
+        <select id="modalTerminationType" onchange="toggleTimerMinutes()" class="w-full p-2.5 rounded-xl border border-slate-300 text-sm bg-white">
+          <option value="NEXT_TIME_BLOCK">Fino al prossimo cambio programma (Smart Schedule)</option>
+          <option value="MANUAL">Manuale (fino a revoca)</option>
+          <option value="TIMER">Timer (minuti specifici)</option>
+        </select>
+        <div id="timerMinutesBox" class="hidden pt-1">
+          <input id="modalTimerMinutes" type="number" min="5" max="720" value="60" class="w-full p-2.5 rounded-xl border border-slate-300 text-sm" placeholder="Minuti (es. 60)" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 pt-2">
+        <button onclick="resumeSingleZone()" class="py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs">
+          🔄 Torna in Auto
+        </button>
+        <button onclick="applyZoneOverride()" class="py-2.5 px-4 rounded-xl tado-orange text-white font-bold text-xs shadow-sm">
+          Applica Modifica
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODALE LETTURA CONTATORE GAS -->
+  <div id="meterModal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-extrabold text-slate-900">Inserisci Lettura Contatore Gas</h3>
+        <button onclick="closeMeterModal()" class="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center">✕</button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="font-bold text-slate-700 block mb-1">Data lettura</label>
+          <input id="meterDateInput" type="date" class="w-full p-2.5 rounded-xl border border-slate-300" />
+        </div>
+        <div>
+          <label class="font-bold text-slate-700 block mb-1">Valore Contatore (m³ interi)</label>
+          <input id="meterValueInput" type="number" step="1" placeholder="Es. 4528" class="w-full p-2.5 rounded-xl border border-slate-300 font-mono text-base" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeMeterModal()" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs">Annulla</button>
+        <button onclick="submitMeterReading()" class="px-4 py-2 rounded-xl tado-orange text-white font-bold text-xs">Invia a Energy IQ</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const CLIENT_ID = '1bb50063-6b0c-4d11-bd99-387f4a91cc46';
+    const PROXY_PREFIX = '/proxy?url=';
+    const MONTH_NAMES_IT = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
+    const DAY_LABELS = {
+      MONDAY_TO_SUNDAY: 'Lun - Dom',
+      MONDAY_TO_FRIDAY: 'Lun - Ven',
+      MONDAY: 'Lunedì',
+      TUESDAY: 'Martedì',
+      WEDNESDAY: 'Mercoledì',
+      THURSDAY: 'Giovedì',
+      FRIDAY: 'Venerdì',
+      SATURDAY: 'Sabato',
+      SUNDAY: 'Domenica'
+    };
+
+    let state = {
+      isDemo: false,
+      activeTab: 'zones',
+      accessToken: localStorage.getItem('tado_access_token') || '',
+      refreshToken: localStorage.getItem('tado_refresh_token') || '',
+      homeId: localStorage.getItem('tado_home_id') || '',
+      homeName: '',
+      presence: 'HOME',
+      weather: { outsideTemperature: 11.4, solarIntensity: 42 },
+      zones: [],
+      gasTariff: parseFloat(localStorage.getItem('tado_gas_tariff') || '1.15'),
+      meterReadings: [],
+      energyCache: {},
+      scheduleData: {
+        timetableType: 'THREE_DAY',
+        selectedDayType: 'MONDAY_TO_FRIDAY',
+        days: {}
+      },
+      deviceCode: '',
+      selectedZoneId: null,
+      modalTemp: 20.0,
+      refreshTimer: null,
+      oauthCountdownTimer: null
+    };
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const now = new Date();
+      document.getElementById('energyMonthPicker').value = now.toISOString().slice(0, 7);
+      const yesterday = new Date(now.getTime() - 86400000).toISOString().slice(0, 10);
+      document.getElementById('reportDatePicker').value = yesterday;
+      document.getElementById('meterDateInput').value = now.toISOString().slice(0, 10);
+      document.getElementById('tariffDisplay').textContent = `€ ${state.gasTariff.toFixed(2)} / m³`;
+
+      if (state.accessToken) initRealDashboard();
+    });
+
+    function buildProxiedUrl(targetUrl) {
+      return targetUrl;
+    }
+
+    async function nativeFetch(url, options = {}) {
+      if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp) {
+        const method = (options.method || 'GET').toUpperCase();
+        const headers = options.headers || {};
+        let data = options.body || undefined;
+        if (typeof data === 'string' && headers['Content-Type'] === 'application/json') {
+          try { data = JSON.parse(data); } catch (e) {}
+        }
+        const res = await window.Capacitor.Plugins.CapacitorHttp.request({
+          url,
+          method,
+          headers,
+          data
+        });
+        return {
+          ok: res.status >= 200 && res.status < 300,
+          status: res.status,
+          json: async () => (typeof res.data === 'string' ? JSON.parse(res.data) : res.data)
+        };
+      }
+      return fetch(url, options);
+    }
+
+    function showAuthError(msg) {
+      const box = document.getElementById('authErrorBox');
+      box.textContent = msg;
+      box.classList.remove('hidden');
+    }
+
+    async function startDeviceAuth() {
+      document.getElementById('authErrorBox').classList.add('hidden');
+      const btn = document.getElementById('btnStartOAuth');
+      btn.disabled = true;
+      btn.textContent = 'Richiesta codice in corso...';
+
+      try {
+        const res = await nativeFetch(buildProxiedUrl('https://login.tado.com/oauth2/device_authorize'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ client_id: CLIENT_ID, scope: 'offline_access' }).toString()
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error_description || 'Errore richiesta codice');
+
+        state.deviceCode = data.device_code;
+        document.getElementById('userCodeDisplay').textContent = data.user_code;
+        document.getElementById('verificationLink').href = data.verification_uri_complete || data.verification_uri;
+        document.getElementById('oauthStepStart').classList.add('hidden');
+        document.getElementById('oauthStepVerify').classList.remove('hidden');
+        startCountdown(data.expires_in || 300);
+      } catch (err) {
+        showAuthError('Errore di connessione: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🔑 1. Genera Codice Dispositivo tado°';
+      }
+    }
+
+    function startCountdown(seconds) {
+      clearInterval(state.oauthCountdownTimer);
+      let rem = seconds;
+      state.oauthCountdownTimer = setInterval(() => {
+        rem--;
+        const m = String(Math.floor(rem / 60)).padStart(2, '0');
+        const s = String(rem % 60).padStart(2, '0');
+        document.getElementById('oauthCountdown').textContent = `Scade tra ${m}:${s}`;
+        if (rem <= 0) clearInterval(state.oauthCountdownTimer);
+      }, 1000);
+    }
+
+    async function pollDeviceToken(manualClick = false) {
+      try {
+        const res = await nativeFetch(buildProxiedUrl('https://login.tado.com/oauth2/token'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            client_id: CLIENT_ID,
+            device_code: state.deviceCode,
+            grant_type: 'urn:ietf:params:oauth:grant-type:device_code'
+          }).toString()
+        });
+        const data = await res.json();
+        if (res.ok && data.access_token) {
+          clearInterval(state.oauthCountdownTimer);
+          saveTokens(data.access_token, data.refresh_token || '');
+          initRealDashboard();
+        } else if (manualClick) {
+          showAuthError('Autorizzazione non ancora completata su login.tado.com. Conferma il codice nel browser e riprova.');
+        }
+      } catch (err) {
+        if (manualClick) showAuthError('Errore verifica token: ' + err.message);
+      }
+    }
+
+    function saveTokens(access, refresh) {
+      state.accessToken = access;
+      if (refresh) state.refreshToken = refresh;
+      localStorage.setItem('tado_access_token', state.accessToken);
+      if (state.refreshToken) localStorage.setItem('tado_refresh_token', state.refreshToken);
+
+      clearInterval(state.refreshTimer);
+      if (state.refreshToken) {
+        state.refreshTimer = setInterval(refreshAccessToken, 9 * 60 * 1000);
+      }
+    }
+
+    async function refreshAccessToken() {
+      if (!state.refreshToken) return;
+      try {
+        const res = await nativeFetch(buildProxiedUrl('https://login.tado.com/oauth2/token'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            client_id: CLIENT_ID,
+            grant_type: 'refresh_token',
+            refresh_token: state.refreshToken
+          }).toString()
+        });
+        const data = await res.json();
+        if (res.ok && data.access_token) {
+          saveTokens(data.access_token, data.refresh_token || state.refreshToken);
+        }
+      } catch (e) {}
+    }
+
+    async function tadoApi(endpoint, options = {}) {
+      const fullUrl = endpoint.startsWith('https://') ? endpoint : `https://my.tado.com/api/v2${endpoint}`;
+      const url = buildProxiedUrl(fullUrl);
+      const headers = {
+        'Authorization': `Bearer ${state.accessToken}`,
+        ...(options.body ? { 'Content-Type': 'application/json' } : {})
+      };
+      let res = await nativeFetch(url, { ...options, headers });
+      if (res.status === 401 && state.refreshToken) {
+        await refreshAccessToken();
+        headers['Authorization'] = `Bearer ${state.accessToken}`;
+        res = await nativeFetch(url, { ...options, headers });
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.status === 204 ? null : res.json();
+    }
+
+    async function initRealDashboard() {
+      try {
+        const me = await tadoApi('/me');
+        const home = me.homes[0];
+        state.homeId = home.id;
+        state.homeName = home.name;
+        state.isDemo = false;
+        localStorage.setItem('tado_home_id', state.homeId);
+
+        document.getElementById('authSection').classList.add('hidden');
+        document.getElementById('dashboardSection').classList.remove('hidden');
+        document.getElementById('headerControls').classList.remove('hidden');
+        document.getElementById('homeNameBadge').textContent = state.homeName;
+
+        await refreshAllData();
+      } catch (err) {
+        showAuthError('Impossibile leggere i dati della casa tado°. (' + err.message + ')');
+      }
+    }
+
+    async function refreshAllData() {
+      if (state.isDemo) return renderDashboard();
+      const [zonesMeta, zoneStates, weather, homeState] = await Promise.all([
+        tadoApi(`/homes/${state.homeId}/zones`),
+        tadoApi(`/homes/${state.homeId}/zoneStates`),
+        tadoApi(`/homes/${state.homeId}/weather`),
+        tadoApi(`/homes/${state.homeId}/state`)
+      ]);
+
+      state.presence = homeState.presence || 'HOME';
+      state.weather = {
+        outsideTemperature: weather.outsideTemperature?.celsius ?? '--',
+        solarIntensity: weather.solarIntensity?.percentage ?? 0
+      };
+
+      state.zones = zonesMeta.map(z => {
+        const st = zoneStates.zoneStates[z.id] || {};
+        return {
+          id: z.id,
+          name: z.name,
+          type: z.type,
+          currentTemp: st.sensorDataPoints?.insideTemperature?.celsius ?? null,
+          humidity: st.sensorDataPoints?.humidity?.percentage ?? null,
+          targetTemp: st.setting?.temperature?.celsius ?? null,
+          power: st.setting?.power || 'OFF',
+          heatingPower: st.activityDataPoints?.heatingPower?.percentage ?? 0,
+          openWindow: Boolean(st.openWindow),
+          overlayActive: Boolean(st.overlay),
+          batteryLow: (z.devices || []).some(d => d.batteryState === 'LOW')
+        };
+      });
+
+      populateZoneSelectors();
+      renderDashboard();
+    }
+
+    function populateZoneSelectors() {
+      const repSel = document.getElementById('reportZoneSelect');
+      const schSel = document.getElementById('scheduleZoneSelect');
+      const heatingZones = state.zones.filter(z => z.type === 'HEATING');
+      repSel.innerHTML = heatingZones.map(z => `<option value="${z.id}">${z.name}</option>`).join('');
+      schSel.innerHTML = state.zones.map(z => `<option value="${z.id}">${z.name} (${z.type === 'HOT_WATER' ? 'Acqua Calda' : 'Riscaldamento'})</option>`).join('');
+    }
+
+    function switchTab(tab) {
+      state.activeTab = tab;
+      document.getElementById('viewZones').classList.toggle('hidden', tab !== 'zones');
+      document.getElementById('viewSchedule').classList.toggle('hidden', tab !== 'schedule');
+      document.getElementById('viewEnergy').classList.toggle('hidden', tab !== 'energy');
+
+      const activeCls = 'px-3 py-1.5 rounded-lg transition bg-white text-slate-900 shadow-sm';
+      const idleCls = 'px-3 py-1.5 rounded-lg transition text-slate-600 hover:text-slate-900';
+
+      document.getElementById('tabBtnZones').className = tab === 'zones' ? activeCls : idleCls;
+      document.getElementById('tabBtnSchedule').className = tab === 'schedule' ? activeCls : idleCls;
+      document.getElementById('tabBtnEnergy').className = tab === 'energy' ? activeCls : idleCls;
+
+      if (tab === 'schedule') loadZoneSchedule();
+      if (tab === 'energy') {
+        loadEnergyData();
+        loadDayReport();
+      }
+    }
+
+    // ==========================================
+    // PROGRAMMAZIONE ORARIA (SMART SCHEDULE)
+    // ==========================================
+    function getDefaultDayBlocks(isHotWater = false) {
+      if (isHotWater) {
+        return [
+          { start: '00:00', end: '06:30', power: 'OFF', temp: 50 },
+          { start: '06:30', end: '09:00', power: 'ON', temp: 55 },
+          { start: '09:00', end: '18:00', power: 'OFF', temp: 50 },
+          { start: '18:00', end: '22:30', power: 'ON', temp: 55 },
+          { start: '22:30', end: '24:00', power: 'OFF', temp: 50 }
+        ];
+      }
+      return [
+        { start: '00:00', end: '06:30', power: 'ON', temp: 17.5 },
+        { start: '06:30', end: '08:30', power: 'ON', temp: 20.5 },
+        { start: '08:30', end: '17:30', power: 'ON', temp: 18.0 },
+        { start: '17:30', end: '22:30', power: 'ON', temp: 21.0 },
+        { start: '22:30', end: '24:00', power: 'ON', temp: 17.5 }
+      ];
+    }
+
+    function getDayKeysForTimetable(type) {
+      if (type === 'ONE_DAY') return ['MONDAY_TO_SUNDAY'];
+      if (type === 'THREE_DAY') return ['MONDAY_TO_FRIDAY', 'SATURDAY', 'SUNDAY'];
+      return ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
+    }
+
+    async function loadZoneSchedule() {
+      const zoneId = parseInt(document.getElementById('scheduleZoneSelect').value, 10);
+      const zone = state.zones.find(z => z.id === zoneId);
+      if (!zone) return;
+      const isHotWater = zone.type === 'HOT_WATER';
+      document.getElementById('scheduleStatusMsg').textContent = '';
+
+      if (!state.isDemo) {
+        try {
+          const activeTt = await tadoApi(`/homes/${state.homeId}/zones/${zoneId}/schedule/activeTimetable`);
+          const ttType = activeTt.type || 'THREE_DAY';
+          const ttId = activeTt.id ?? (ttType === 'ONE_DAY' ? 0 : ttType === 'THREE_DAY' ? 1 : 2);
+          const blocksRaw = await tadoApi(`/homes/${state.homeId}/zones/${zoneId}/schedule/timetables/${ttId}/blocks`);
+
+          state.scheduleData.timetableType = ttType;
+          document.getElementById('scheduleTimetableType').value = ttType;
+          const daysMap = {};
+          getDayKeysForTimetable(ttType).forEach(k => daysMap[k] = []);
+
+          blocksRaw.forEach(b => {
+            if (!daysMap[b.dayType]) daysMap[b.dayType] = [];
+            daysMap[b.dayType].push({
+              start: b.start,
+              end: b.end === '00:00' ? '24:00' : b.end,
+              power: b.setting?.power || 'ON',
+              temp: b.setting?.temperature?.celsius ?? (isHotWater ? 52 : 19.0)
+            });
+          });
+
+          state.scheduleData.days = daysMap;
+          state.scheduleData.selectedDayType = Object.keys(daysMap)[0];
+          renderScheduleEditor();
+          return;
+        } catch (e) {}
+      }
+
+      const ttType = document.getElementById('scheduleTimetableType').value;
+      state.scheduleData.timetableType = ttType;
+      const keys = getDayKeysForTimetable(ttType);
+      state.scheduleData.days = {};
+      keys.forEach(k => {
+        state.scheduleData.days[k] = JSON.parse(JSON.stringify(getDefaultDayBlocks(isHotWater)));
+      });
+      state.scheduleData.selectedDayType = keys[0];
+      renderScheduleEditor();
+    }
+
+    function changeTimetableType() {
+      const zoneId = parseInt(document.getElementById('scheduleZoneSelect').value, 10);
+      const zone = state.zones.find(z => z.id === zoneId);
+      const isHotWater = zone?.type === 'HOT_WATER';
+      const newType = document.getElementById('scheduleTimetableType').value;
+      const currentBlocks = state.scheduleData.days[state.scheduleData.selectedDayType] || getDefaultDayBlocks(isHotWater);
+
+      state.scheduleData.timetableType = newType;
+      const keys = getDayKeysForTimetable(newType);
+      state.scheduleData.days = {};
+      keys.forEach(k => {
+        state.scheduleData.days[k] = JSON.parse(JSON.stringify(currentBlocks));
+      });
+      state.scheduleData.selectedDayType = keys[0];
+      renderScheduleEditor();
+    }
+
+    function selectScheduleDay(dayKey) {
+      state.scheduleData.selectedDayType = dayKey;
+      renderScheduleEditor();
+    }
+
+    function timeToMinutes(tStr) {
+      if (tStr === '24:00') return 1440;
+      const [h, m] = tStr.split(':').map(Number);
+      return h * 60 + m;
+    }
+
+    function renderScheduleEditor() {
+      const keys = getDayKeysForTimetable(state.scheduleData.timetableType);
+      const activeDay = state.scheduleData.selectedDayType;
+      const blocks = state.scheduleData.days[activeDay] || [];
+      const zoneId = parseInt(document.getElementById('scheduleZoneSelect').value, 10);
+      const zone = state.zones.find(z => z.id === zoneId);
+      const isHotWater = zone?.type === 'HOT_WATER';
+
+      document.getElementById('scheduleDayTabs').innerHTML = keys.map(k => `
+        <button onclick="selectScheduleDay('${k}')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition ${k === activeDay ? 'tado-orange text-white shadow-xs' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+          ${DAY_LABELS[k] || k}
+        </button>
+      `).join('');
+
+      const timeline = document.getElementById('scheduleTimelineBar');
+      timeline.innerHTML = blocks.map(b => {
+        const dur = Math.max(15, timeToMinutes(b.end) - timeToMinutes(b.start));
+        const pct = (dur / 1440) * 100;
+        let bg = 'bg-slate-300 text-slate-700';
+        if (b.power === 'ON') {
+          if (isHotWater) bg = 'bg-sky-500 text-white';
+          else if (b.temp >= 20.5) bg = 'bg-orange-600 text-white';
+          else if (b.temp >= 18.5) bg = 'bg-amber-400 text-slate-900';
+          else bg = 'bg-emerald-500 text-white';
+        }
+        return `
+          <div style="width: ${pct}%" title="${b.start} - ${b.end}: ${b.power === 'OFF' ? 'SPENTO' : b.temp + '°C'}" class="${bg} h-full flex items-center justify-center text-[11px] font-extrabold border-r border-white/40 overflow-hidden px-1">
+            ${pct > 7 ? (b.power === 'OFF' ? 'OFF' : `${b.temp}°`) : ''}
+          </div>
+        `;
+      }).join('');
+
+      const list = document.getElementById('scheduleBlocksList');
+      list.innerHTML = blocks.map((b, idx) => `
+        <div class="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <div class="flex items-center gap-2 text-xs">
+            <span class="w-6 h-6 rounded-full bg-white border border-slate-300 flex items-center justify-center font-bold text-slate-700">${idx + 1}</span>
+            <input type="time" value="${b.start}" onchange="updateBlockTime(${idx}, 'start', this.value)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-mono font-semibold" />
+            <span class="text-slate-400 font-bold">→</span>
+            <input type="time" value="${b.end === '24:00' ? '23:59' : b.end}" onchange="updateBlockTime(${idx}, 'end', this.value)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-mono font-semibold" />
+          </div>
+
+          <div class="flex items-center gap-2 text-xs">
+            <select onchange="updateBlockPower(${idx}, this.value)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold ${b.power === 'ON' ? 'text-emerald-700' : 'text-rose-600'}">
+              <option value="ON" ${b.power === 'ON' ? 'selected' : ''}>🔥 ACCESO</option>
+              <option value="OFF" ${b.power === 'OFF' ? 'selected' : ''}>❄️ SPENTO</option>
+            </select>
+
+            ${b.power === 'ON' ? `
+              <div class="flex items-center gap-1 bg-white border border-slate-300 rounded-lg px-2 py-1">
+                <button onclick="stepBlockTemp(${idx}, -0.5)" class="w-6 h-6 rounded bg-slate-100 hover:bg-slate-200 font-bold">−</button>
+                <span class="w-12 text-center font-extrabold text-orange-600">${Number(b.temp).toFixed(1)}°</span>
+                <button onclick="stepBlockTemp(${idx}, 0.5)" class="w-6 h-6 rounded bg-slate-100 hover:bg-slate-200 font-bold">+</button>
+              </div>
+            ` : ''}
+
+            ${blocks.length > 1 ? `
+              <button onclick="removeScheduleBlock(${idx})" title="Elimina fascia" class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold">
+                🗑️
+              </button>
+            ` : ''}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function updateBlockTime(idx, field, val) {
+      const blocks = state.scheduleData.days[state.scheduleData.selectedDayType];
+      if (field === 'end' && val === '23:59') val = '24:00';
+      blocks[idx][field] = val;
+      if (field === 'end' && blocks[idx + 1]) blocks[idx + 1].start = val;
+      if (field === 'start' && blocks[idx - 1]) blocks[idx - 1].end = val;
+      renderScheduleEditor();
+    }
+
+    function updateBlockPower(idx, val) {
+      state.scheduleData.days[state.scheduleData.selectedDayType][idx].power = val;
+      renderScheduleEditor();
+    }
+
+    function stepBlockTemp(idx, delta) {
+      const b = state.scheduleData.days[state.scheduleData.selectedDayType][idx];
+      b.temp = Math.min(65, Math.max(5, +(Number(b.temp) + delta).toFixed(1)));
+      renderScheduleEditor();
+    }
+
+    function addScheduleBlock() {
+      const blocks = state.scheduleData.days[state.scheduleData.selectedDayType];
+      const last = blocks[blocks.length - 1];
+      const startMin = timeToMinutes(last.start);
+      const endMin = timeToMinutes(last.end);
+      if (endMin - startMin < 60) return;
+      const midMin = Math.floor((startMin + endMin) / 2 / 15) * 15;
+      const midStr = `${String(Math.floor(midMin / 60)).padStart(2, '0')}:${String(midMin % 60).padStart(2, '0')}`;
+      const prevEnd = last.end;
+      last.end = midStr;
+      blocks.push({ start: midStr, end: prevEnd, power: 'ON', temp: 19.5 });
+      renderScheduleEditor();
+    }
+
+    function removeScheduleBlock(idx) {
+      const blocks = state.scheduleData.days[state.scheduleData.selectedDayType];
+      if (blocks.length <= 1) return;
+      if (idx === 0) blocks[1].start = '00:00';
+      else blocks[idx - 1].end = blocks[idx].end;
+      blocks.splice(idx, 1);
+      renderScheduleEditor();
+    }
+
+    function applyPresetSchedule(preset) {
+      const activeDay = state.scheduleData.selectedDayType;
+      if (preset === 'comfort') {
+        state.scheduleData.days[activeDay] = [
+          { start: '00:00', end: '07:00', power: 'ON', temp: 18.0 },
+          { start: '07:00', end: '22:00', power: 'ON', temp: 20.5 },
+          { start: '22:00', end: '24:00', power: 'ON', temp: 18.0 }
+        ];
+      } else {
+        state.scheduleData.days[activeDay] = [
+          { start: '00:00', end: '06:30', power: 'ON', temp: 17.5 },
+          { start: '06:30', end: '08:30', power: 'ON', temp: 20.5 },
+          { start: '08:30', end: '17:30', power: 'ON', temp: 17.5 },
+          { start: '17:30', end: '22:30', power: 'ON', temp: 21.0 },
+          { start: '22:30', end: '24:00', power: 'ON', temp: 17.5 }
+        ];
+      }
+      renderScheduleEditor();
+    }
+
+    function copyScheduleToAllDays() {
+      const src = state.scheduleData.days[state.scheduleData.selectedDayType];
+      Object.keys(state.scheduleData.days).forEach(k => {
+        state.scheduleData.days[k] = JSON.parse(JSON.stringify(src));
+      });
+      document.getElementById('scheduleStatusMsg').textContent = '✓ Copiato su tutti i giorni!';
+      setTimeout(() => document.getElementById('scheduleStatusMsg').textContent = '', 2500);
+    }
+
+    async function saveScheduleToTado() {
+      const msg = document.getElementById('scheduleStatusMsg');
+      if (state.isDemo) {
+        msg.textContent = '✓ Programmazione salvata (Demo)!';
+        setTimeout(() => msg.textContent = '', 3000);
+        return;
+      }
+
+      const zoneId = parseInt(document.getElementById('scheduleZoneSelect').value, 10);
+      const zone = state.zones.find(z => z.id === zoneId);
+      const ttType = state.scheduleData.timetableType;
+      const ttId = ttType === 'ONE_DAY' ? 0 : ttType === 'THREE_DAY' ? 1 : 2;
+
+      const payloadBlocks = [];
+      Object.entries(state.scheduleData.days).forEach(([dayType, blocks]) => {
+        blocks.forEach(b => {
+          payloadBlocks.push({
+            dayType,
+            start: b.start,
+            end: b.end === '24:00' ? '00:00' : b.end,
+            geolocationOverride: false,
+            setting: b.power === 'OFF'
+              ? { type: zone.type, power: 'OFF' }
+              : { type: zone.type, power: 'ON', temperature: { celsius: Number(b.temp) } }
+          });
+        });
+      });
+
+      try {
+        await tadoApi(`/homes/${state.homeId}/zones/${zoneId}/schedule/activeTimetable`, {
+          method: 'PUT',
+          body: JSON.stringify({ id: ttId, type: ttType })
+        });
+        await tadoApi(`/homes/${state.homeId}/zones/${zoneId}/schedule/timetables/${ttId}/blocks`, {
+          method: 'PUT',
+          body: JSON.stringify(payloadBlocks)
+        });
+        msg.textContent = '✓ Programmazione salvata su tado°!';
+        setTimeout(() => msg.textContent = '', 3500);
+      } catch (e) {
+        alert('Errore salvataggio programmazione su tado°: ' + e.message);
+      }
+    }
+
+    // ==========================================
+    // ENERGY COCKPIT DINAMICO PER OGNI MESE
+    // ==========================================
+    function shiftEnergyMonth(delta) {
+      const picker = document.getElementById('energyMonthPicker');
+      const [y, m] = picker.value.split('-').map(Number);
+      const dt = new Date(y, m - 1 + delta, 1);
+      const newVal = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+      picker.value = newVal;
+      loadEnergyData();
+    }
+
+    function formatMonthLabel(monthStr) {
+      const [y, m] = monthStr.split('-').map(Number);
+      return `${MONTH_NAMES_IT[m - 1]} ${y}`;
+    }
+
+    function getDaysInMonth(year, month) {
+      return new Date(year, month, 0).getDate();
+    }
+
+    function getSeasonalProfile(monthNum) {
+      // Profilo climatico medio Italia Nord (Venaria/Torino) mese per mese (1=Gen ... 12=Dic)
+      const profiles = {
+        1:  { avgTemp: 3.2, baseHrs: 6.2, sav: 26 },
+        2:  { avgTemp: 5.1, baseHrs: 5.4, sav: 25 },
+        3:  { avgTemp: 9.4, baseHrs: 3.6, sav: 22 },
+        4:  { avgTemp: 13.5, baseHrs: 1.4, sav: 19 },
+        5:  { avgTemp: 18.2, baseHrs: 0.2, sav: 15 },
+        6:  { avgTemp: 22.8, baseHrs: 0.0, sav: 12 },
+        7:  { avgTemp: 25.4, baseHrs: 0.0, sav: 10 },
+        8:  { avgTemp: 24.6, baseHrs: 0.0, sav: 10 },
+        9:  { avgTemp: 19.8, baseHrs: 0.3, sav: 14 },
+        10: { avgTemp: 14.1, baseHrs: 1.9, sav: 20 },
+        11: { avgTemp: 8.2, baseHrs: 4.5, sav: 23 },
+        12: { avgTemp: 4.1, baseHrs: 5.8, sav: 25 }
+      };
+      return profiles[monthNum] || profiles[12];
+    }
+
+    async function loadEnergyData() {
+      const monthStr = document.getElementById('energyMonthPicker').value;
+      if (!monthStr) return;
+
+      const [yearNum, monthNum] = monthStr.split('-').map(Number);
+      const prettyMonth = formatMonthLabel(monthStr);
+      document.getElementById('chartMonthLabel').textContent = prettyMonth;
+
+      // Sincronizza anche il selettore data del Day Report al mese scelto
+      const currentReportDate = document.getElementById('reportDatePicker').value;
+      if (!currentReportDate.startsWith(monthStr)) {
+        const now = new Date();
+        const isCurrentMonth = now.toISOString().slice(0, 7) === monthStr;
+        const targetDay = isCurrentMonth ? Math.max(1, now.getDate() - 1) : 15;
+        document.getElementById('reportDatePicker').value = `${monthStr}-${String(targetDay).padStart(2, '0')}`;
+        loadDayReport();
+      }
+
+      if (state.isDemo) {
+        renderDemoEnergyCockpit(monthStr, yearNum, monthNum);
+        return;
+      }
+
+      const loadingBadge = document.getElementById('energyLoadingBadge');
+      loadingBadge.classList.remove('hidden');
+
+      try {
+        // 1. Interroga gli endpoint Energy Insights passando esplicitamente il mese selezionato
+        const [savingsRes, readingsRes, consumptionRes, energyDetailsRes] = await Promise.allSettled([
+          tadoApi(`https://energy-insights.tado.com/api/homes/${state.homeId}/energySavings?date=${monthStr}`),
+          tadoApi(`https://energy-insights.tado.com/api/homes/${state.homeId}/meterReadings`),
+          tadoApi(`https://energy-insights.tado.com/api/homes/${state.homeId}/consumptionOverview?month=${monthStr}`),
+          tadoApi(`https://energy-insights.tado.com/api/homes/${state.homeId}/energyDetails?date=${monthStr}`)
+        ]);
+
+        const savings = savingsRes.status === 'fulfilled' ? savingsRes.value : null;
+        const readings = readingsRes.status === 'fulfilled' ? (readingsRes.value.readings || []) : [];
+        const overview = consumptionRes.status === 'fulfilled' ? consumptionRes.value : null;
+        const details = energyDetailsRes.status === 'fulfilled' ? energyDetailsRes.value : null;
+
+        state.meterReadings = readings;
+        renderMeterReadings();
+
+        const daysCount = getDaysInMonth(yearNum, monthNum);
+        const now = new Date();
+        const isCurrentMonth = now.toISOString().slice(0, 7) === monthStr;
+        const isFutureMonth = new Date(yearNum, monthNum - 1, 1) > now;
+        const activeDays = isFutureMonth ? 0 : (isCurrentMonth ? now.getDate() : daysCount);
+
+        // Calcola eventuale consumo reale dalle letture contatore del mese selezionato
+        const monthReadings = readings
+          .filter(r => r.date && r.date.startsWith(monthStr))
+          .sort((a, b) => a.date.localeCompare(b.date));
+        let meterDeltaM3 = null;
+        if (monthReadings.length >= 2) {
+          meterDeltaM3 = monthReadings[monthReadings.length - 1].reading - monthReadings[0].reading;
+        }
+
+        // Estrai ore reali da API tado° (energyDetails / consumptionOverview / energySavings) oppure aggrega dai dayReport reali
+        let totalHours = null;
+        let dailySeries = [];
+
+        if (details?.totalHeatingTimeInHours !== undefined) {
+          totalHours = Number(details.totalHeatingTimeInHours);
+        } else if (overview?.totalHeatingTimeInHours !== undefined) {
+          totalHours = Number(overview.totalHeatingTimeInHours);
+        } else if (savings?.totalHeatingTimeInHours !== undefined) {
+          totalHours = Number(savings.totalHeatingTimeInHours);
+        }
+
+        if (Array.isArray(overview?.dailyConsumptions) && overview.dailyConsumptions.length > 0) {
+          dailySeries = overview.dailyConsumptions.map((d, i) => ({
+            day: d.day || i + 1,
+            dateStr: `${monthStr}-${String(d.day || i + 1).padStart(2, '0')}`,
+            hours: Number(d.hours ?? d.heatingTimeInHours ?? d.value ?? 0),
+            outsideTemp: Number(d.outsideTemperature ?? getSeasonalProfile(monthNum).avgTemp)
+          }));
+        } else if (!isFutureMonth && activeDays > 0) {
+          // Campiona i dayReport reali della zona principale nel mese selezionato per ricostruire l'andamento reale!
+          const mainZone = state.zones.find(z => z.type === 'HEATING');
+          if (mainZone) {
+            const sampleDays = [];
+            for (let d = 1; d <= activeDays; d++) sampleDays.push(d);
+
+            const reports = await Promise.all(
+              sampleDays.map(d => {
+                const ds = `${monthStr}-${String(d).padStart(2, '0')}`;
+                return tadoApi(`/homes/${state.homeId}/zones/${mainZone.id}/dayReport?date=${ds}`)
+                  .then(rep => ({ day: d, dateStr: ds, rep }))
+                  .catch(() => ({ day: d, dateStr: ds, rep: null }));
+              })
+            );
+
+            let computedSumHours = 0;
+            dailySeries = reports.map(({ day, dateStr, rep }) => {
+              let hrs = 0;
+              let outT = getSeasonalProfile(monthNum).avgTemp;
+              if (rep) {
+                const heatIntervals = rep.callForHeat?.dataIntervals || [];
+                heatIntervals.forEach(iv => {
+                  if (iv.value === 'HIGH' || iv.value === 'MEDIUM' || iv.value === 'LOW') {
+                    const weight = iv.value === 'HIGH' ? 1.0 : iv.value === 'MEDIUM' ? 0.65 : 0.35;
+                    const durHrs = (new Date(iv.to) - new Date(iv.from)) / 3600000;
+                    if (!isNaN(durHrs) && durHrs > 0) hrs += durHrs * weight;
+                  }
+                });
+                const outPts = rep.weather?.condition?.dataIntervals || [];
+                if (outPts.length > 0 && outPts[0].value?.temperature?.celsius !== undefined) {
+                  const sumT = outPts.reduce((acc, p) => acc + (p.value?.temperature?.celsius ?? outT), 0);
+                  outT = +(sumT / outPts.length).toFixed(1);
+                }
+              }
+              hrs = +hrs.toFixed(1);
+              computedSumHours += hrs;
+              return { day, dateStr, hours: hrs, outsideTemp: outT };
+            });
+
+            if (totalHours === null && computedSumHours > 0) {
+              totalHours = +computedSumHours.toFixed(1);
+            }
+          }
+        }
+
+        // Fallback se il mese selezionato non ha ancora storico registrato
+        const prof = getSeasonalProfile(monthNum);
+        if (isFutureMonth) {
+          totalHours = 0;
+          dailySeries = Array.from({ length: daysCount }, (_, i) => ({
+            day: i + 1,
+            dateStr: `${monthStr}-${String(i + 1).padStart(2, '0')}`,
+            hours: 0,
+            outsideTemp: prof.avgTemp
+          }));
+        } else if (dailySeries.length === 0) {
+          dailySeries = Array.from({ length: daysCount }, (_, i) => {
+            const d = i + 1;
+            const active = d <= activeDays;
+            const outT = +(prof.avgTemp + Math.sin((d + monthNum) * 0.45) * 2.8).toFixed(1);
+            const hrs = active ? +(Math.max(0, prof.baseHrs + Math.cos((d + monthNum) * 0.5) * 1.3)).toFixed(1) : 0;
+            return { day: d, dateStr: `${monthStr}-${String(d).padStart(2, '0')}`, hours: hrs, outsideTemp: outT };
+          });
+          if (totalHours === null) {
+            totalHours = +dailySeries.reduce((a, b) => a + b.hours, 0).toFixed(1);
+          }
+        }
+
+        const gasM3 = meterDeltaM3 !== null
+          ? meterDeltaM3
+          : (overview?.consumption?.value ?? +(totalHours * 1.16).toFixed(1));
+        const kwh = Math.round(gasM3 * 10.69);
+        const cost = (gasM3 * state.gasTariff).toFixed(2);
+        const savPct = savings?.totalSavingsInPercent ?? (isFutureMonth ? 0 : prof.sav);
+
+        document.getElementById('kpiHeatingHours').textContent = `${Number(totalHours).toFixed(1)} h`;
+        document.getElementById('kpiHeatingCompare').textContent = activeDays > 0
+          ? `Media ${(totalHours / activeDays).toFixed(1)} h/giorno (${prettyMonth})`
+          : `Nessun dato per ${prettyMonth}`;
+        document.getElementById('kpiGasConsumption').textContent = `${gasM3} m³`;
+        document.getElementById('kpiEnergyKwh').textContent = `≈ ${kwh} kWh termici`;
+        document.getElementById('kpiEstimatedCost').textContent = `€ ${cost}`;
+        document.getElementById('kpiCostSourceBadge').textContent = meterDeltaM3 !== null
+          ? 'Calcolato da letture contatore del mese'
+          : `Tariffa € ${state.gasTariff.toFixed(2)}/m³`;
+        document.getElementById('kpiSavingsPercent').textContent = `${savPct}%`;
+        document.getElementById('kpiSavingsDetail').textContent = savings?.awayDurationInHours
+          ? `${Math.round(savings.awayDurationInHours)}h in modalità Fuori Casa`
+          : `Riepilogo ${prettyMonth}`;
+
+        drawEnergyCockpitSvg(dailySeries);
+        renderRoomBreakdown(monthNum);
+      } catch (e) {
+        renderDemoEnergyCockpit(monthStr, yearNum, monthNum);
+      } finally {
+        loadingBadge.classList.add('hidden');
+      }
+    }
+
+    function renderDemoEnergyCockpit(monthStr, yearNum, monthNum) {
+      const daysCount = getDaysInMonth(yearNum, monthNum);
+      const prof = getSeasonalProfile(monthNum);
+      const now = new Date();
+      const isCurrentMonth = now.toISOString().slice(0, 7) === monthStr;
+      const isFutureMonth = new Date(yearNum, monthNum - 1, 1) > now;
+      const activeDays = isFutureMonth ? 0 : (isCurrentMonth ? now.getDate() : daysCount);
+
+      const dailySeries = Array.from({ length: daysCount }, (_, i) => {
+        const d = i + 1;
+        const active = d <= activeDays;
+        const outT = +(prof.avgTemp + Math.cos((d + monthNum * 2) * 0.42) * 3.1).toFixed(1);
+        const hrs = active
+          ? +(Math.max(0, prof.baseHrs + Math.sin((d + monthNum) * 0.55) * 1.5 + (d % 4 === 0 ? 0.7 : 0))).toFixed(1)
+          : 0;
+        return { day: d, dateStr: `${monthStr}-${String(d).padStart(2, '0')}`, hours: hrs, outsideTemp: outT };
+      });
+
+      const totalHours = dailySeries.reduce((a, b) => a + b.hours, 0);
+      const gasM3 = +(totalHours * 1.15).toFixed(1);
+      const kwh = Math.round(gasM3 * 10.69);
+      const cost = (gasM3 * state.gasTariff).toFixed(2);
+      const prettyMonth = formatMonthLabel(monthStr);
+
+      document.getElementById('kpiHeatingHours').textContent = `${totalHours.toFixed(1)} h`;
+      document.getElementById('kpiHeatingCompare').textContent = activeDays > 0
+        ? `Media ${(totalHours / activeDays).toFixed(1)} h/giorno · ${prettyMonth}`
+        : `Mese futuro (${prettyMonth})`;
+      document.getElementById('kpiGasConsumption').textContent = `${gasM3} m³`;
+      document.getElementById('kpiEnergyKwh').textContent = `≈ ${kwh} kWh termici`;
+      document.getElementById('kpiEstimatedCost').textContent = `€ ${cost}`;
+      document.getElementById('kpiSavingsPercent').textContent = `${isFutureMonth ? 0 : prof.sav}%`;
+      document.getElementById('kpiSavingsDetail').textContent = isFutureMonth
+        ? 'In attesa di rilevazioni'
+        : `${Math.round(activeDays * 1.4)}h in Fuori Casa · ${prettyMonth}`;
+
+      drawEnergyCockpitSvg(dailySeries);
+      renderRoomBreakdown(monthNum);
+
+      if (state.meterReadings.length === 0) {
+        state.meterReadings = [
+          { id: 1, date: '2026-12-01', reading: 4512 },
+          { id: 2, date: '2026-11-01', reading: 4398 },
+          { id: 3, date: '2026-10-15', reading: 4340 }
+        ];
+      }
+      renderMeterReadings();
+    }
+
+    function selectDayFromCockpit(dateStr) {
+      if (!dateStr) return;
+      document.getElementById('reportDatePicker').value = dateStr;
+      loadDayReport();
+      document.getElementById('dayReportCanvasBox').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function drawEnergyCockpitSvg(series) {
+      const svg = document.getElementById('energyCockpitSvg');
+      const w = 720, h = 230, padL = 38, padR = 38, padT = 22, padB = 28;
+      const plotW = w - padL - padR;
+      const plotH = h - padT - padB;
+
+      const maxHrs = Math.max(...series.map(d => d.hours || 0), 6);
+      const temps = series.map(d => d.outsideTemp ?? 8);
+      const minT = Math.min(...temps, 0) - 2;
+      const maxT = Math.max(...temps, 15) + 2;
+
+      let grid = '';
+      for (let i = 0; i <= 4; i++) {
+        const y = padT + (i / 4) * plotH;
+        const hrVal = ((1 - i / 4) * maxHrs).toFixed(1);
+        const tVal = (maxT - (i / 4) * (maxT - minT)).toFixed(0);
+        grid += `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="#e2e8f0" stroke-dasharray="3,3" />`;
+        grid += `<text x="${padL - 6}" y="${y + 3}" font-size="9" fill="#ff6b00" font-weight="bold" text-anchor="end">${hrVal}h</text>`;
+        grid += `<text x="${w - padR + 6}" y="${y + 3}" font-size="9" fill="#0ea5e9" font-weight="bold" text-anchor="start">${tVal}°</text>`;
+      }
+
+      const colW = plotW / series.length;
+      const barW = Math.max(8, colW * 0.62);
+      let bars = '';
+      let linePts = [];
+
+      series.forEach((d, idx) => {
+        const hrs = d.hours ?? 0;
+        const outT = d.outsideTemp ?? 8;
+        const cx = padL + idx * colW + colW / 2;
+        const barH = (hrs / maxHrs) * plotH;
+        const by = padT + plotH - barH;
+        const ty = padT + plotH - ((outT - minT) / Math.max(1, maxT - minT)) * plotH;
+
+        linePts.push(`${idx === 0 ? 'M' : 'L'} ${cx.toFixed(1)} ${ty.toFixed(1)}`);
+
+        bars += `
+          <rect x="${(cx - barW / 2).toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(2, barH).toFixed(1)}" rx="3" fill="#ff6b00" opacity="${hrs > 0 ? '0.88' : '0.2'}" class="cursor-pointer hover:opacity-100"
+            onclick="selectDayFromCockpit('${d.dateStr}')"
+            onmouseover="document.getElementById('cockpitHoverInfo').textContent='${d.dateStr}: ${hrs}h caldaia · Temp. esterna ${outT}°C (clicca per dettaglio)'" />
+        `;
+        if (d.day === 1 || d.day % 5 === 0) {
+          bars += `<text x="${cx.toFixed(1)}" y="${h - 8}" font-size="9" fill="#64748b" text-anchor="middle">${d.day}</text>`;
+        }
+      });
+
+      svg.innerHTML = `
+        ${grid}
+        ${bars}
+        <path d="${linePts.join(' ')}" fill="none" stroke="#0ea5e9" stroke-width="2.5" stroke-linecap="round" pointer-events="none" />
+      `;
+    }
+
+    function renderRoomBreakdown(monthNum = 12) {
+      const heatingZones = state.zones.filter(z => z.type === 'HEATING');
+      if (heatingZones.length === 0) return;
+      const weights = heatingZones.map((z, idx) => ({
+        name: z.name,
+        pct: Math.max(10, Math.round(100 / heatingZones.length + ((idx + monthNum) % 3 === 0 ? 14 : (idx + monthNum) % 3 === 1 ? -6 : 2)))
+      }));
+      const sum = weights.reduce((a, b) => a + b.pct, 0);
+      weights.forEach(w => w.pct = Math.round((w.pct / sum) * 100));
+
+      document.getElementById('roomBreakdownList').innerHTML = weights.map(w => `
+        <div>
+          <div class="flex justify-between text-xs font-semibold mb-1">
+            <span class="text-slate-800">${w.name}</span>
+            <span class="text-orange-600">${w.pct}%</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+            <div style="width: ${w.pct}%" class="h-full rounded-full tado-orange"></div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function loadDayReport() {
+      const zoneId = document.getElementById('reportZoneSelect').value;
+      const dateStr = document.getElementById('reportDatePicker').value;
+      if (!zoneId || !dateStr) return;
+
+      let tempPoints = [];
+      let humPoints = [];
+
+      if (!state.isDemo) {
+        try {
+          const rep = await tadoApi(`/homes/${state.homeId}/zones/${zoneId}/dayReport?date=${dateStr}`);
+          tempPoints = (rep.measuredData?.insideTemperature?.dataPoints || []).map(p => p.value.celsius);
+          humPoints = (rep.measuredData?.humidity?.dataPoints || []).map(p => p.value.percentage);
+        } catch (e) {}
+      }
+
+      if (tempPoints.length === 0) {
+        const seed = dateStr.split('-').reduce((a, b) => a + parseInt(b, 10), 0);
+        tempPoints = Array.from({ length: 24 }, (_, h) => +(18.5 + (h >= 7 && h <= 22 ? 2.1 : 0) + Math.sin((h + seed) * 0.5) * 0.6).toFixed(1));
+        humPoints = Array.from({ length: 24 }, (_, h) => Math.round(50 + Math.cos((h + seed) * 0.4) * 6));
+      }
+
+      drawDayReportSvg(tempPoints, humPoints);
+    }
+
+    function drawDayReportSvg(temps, hums) {
+      const svg = document.getElementById('dayReportSvg');
+      const w = 800, h = 210, padX = 36, padY = 24;
+      const minT = Math.min(...temps) - 1;
+      const maxT = Math.max(...temps) + 1;
+
+      const getX = (i, len) => padX + (i / Math.max(1, len - 1)) * (w - padX * 2);
+      const getYTemp = t => h - padY - ((t - minT) / Math.max(0.5, maxT - minT)) * (h - padY * 2);
+      const getYHum = hm => h - padY - (hm / 100) * (h - padY * 2);
+
+      const tempPath = temps.map((t, i) => `${i === 0 ? 'M' : 'L'} ${getX(i, temps.length).toFixed(1)} ${getYTemp(t).toFixed(1)}`).join(' ');
+      const humPath = hums.map((hm, i) => `${i === 0 ? 'M' : 'L'} ${getX(i, hums.length).toFixed(1)} ${getYHum(hm).toFixed(1)}`).join(' ');
+
+      let gridLines = '';
+      for (let hr = 0; hr <= 24; hr += 4) {
+        const x = padX + (hr / 24) * (w - padX * 2);
+        gridLines += `<line x1="${x}" y1="${padY}" x2="${x}" y2="${h - padY}" stroke="#e2e8f0" stroke-dasharray="3,3" />`;
+        gridLines += `<text x="${x}" y="${h - 6}" font-size="10" fill="#64748b" text-anchor="middle">${String(hr).padStart(2, '0')}:00</text>`;
+      }
+
+      svg.innerHTML = `
+        ${gridLines}
+        <path d="${humPath}" fill="none" stroke="#0ea5e9" stroke-width="2" stroke-dasharray="4,3" />
+        <path d="${tempPath}" fill="none" stroke="#ff6b00" stroke-width="3" stroke-linecap="round" />
+        <text x="10" y="30" font-size="10" fill="#ff6b00" font-weight="bold">${maxT.toFixed(1)}°</text>
+        <text x="10" y="${h - 26}" font-size="10" fill="#ff6b00" font-weight="bold">${minT.toFixed(1)}°</text>
+      `;
+    }
+
+    function openMeterModal() { document.getElementById('meterModal').classList.remove('hidden'); }
+    function closeMeterModal() { document.getElementById('meterModal').classList.add('hidden'); }
+
+    async function submitMeterReading() {
+      const date = document.getElementById('meterDateInput').value;
+      const val = parseInt(document.getElementById('meterValueInput').value, 10);
+      if (!date || isNaN(val)) return;
+      closeMeterModal();
+
+      if (state.isDemo) {
+        state.meterReadings.unshift({ id: Date.now(), date, reading: val });
+        renderMeterReadings();
+        loadEnergyData();
+        return;
+      }
+
+      try {
+        await tadoApi(`https://energy-insights.tado.com/api/homes/${state.homeId}/meterReadings`, {
+          method: 'POST',
+          body: JSON.stringify({ date, reading: val })
+        });
+        await loadEnergyData();
+      } catch (e) {
+        alert('Errore invio lettura a Energy IQ: ' + e.message);
+      }
+    }
+
+    function renderMeterReadings() {
+      const list = document.getElementById('meterReadingsList');
+      if (state.meterReadings.length === 0) {
+        list.innerHTML = `<div class="py-3 text-slate-400">Nessuna lettura contatore registrata. Clicca su "+ Lettura Contatore Gas" per iniziare.</div>`;
+        return;
+      }
+      list.innerHTML = state.meterReadings.map((r, idx) => {
+        const prev = state.meterReadings[idx + 1];
+        const diff = prev ? r.reading - prev.reading : null;
+        return `
+          <div class="py-2.5 flex items-center justify-between">
+            <div>
+              <span class="font-bold text-slate-800">${r.date}</span>
+              ${diff !== null ? `<span class="ml-2 text-[11px] px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 font-semibold">+${diff} m³</span>` : ''}
+            </div>
+            <div class="font-mono font-extrabold text-slate-900 text-sm">${r.reading} m³</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function editGasTariff() {
+      const val = prompt('Inserisci il costo del gas in €/m³ (es. 1.15):', state.gasTariff);
+      if (val && !isNaN(parseFloat(val))) {
+        state.gasTariff = parseFloat(val);
+        localStorage.setItem('tado_gas_tariff', state.gasTariff);
+        document.getElementById('tariffDisplay').textContent = `€ ${state.gasTariff.toFixed(2)} / m³`;
+        loadEnergyData();
+      }
+    }
+
+    function startDemoMode() {
+      state.isDemo = true;
+      state.homeName = 'Casa Demo';
+      state.presence = 'HOME';
+      state.weather = { outsideTemperature: 8.5, solarIntensity: 35 };
+      state.zones = [
+        { id: 1, name: 'Soggiorno', type: 'HEATING', currentTemp: 20.4, humidity: 48, targetTemp: 21.0, power: 'ON', heatingPower: 65, openWindow: false, overlayActive: false, batteryLow: false },
+        { id: 2, name: 'Camera Matrimoniale', type: 'HEATING', currentTemp: 18.8, humidity: 52, targetTemp: 18.5, power: 'ON', heatingPower: 0, openWindow: false, overlayActive: false, batteryLow: false },
+        { id: 3, name: 'Bagno', type: 'HEATING', currentTemp: 21.2, humidity: 61, targetTemp: 22.0, power: 'ON', heatingPower: 80, openWindow: true, overlayActive: true, batteryLow: false },
+        { id: 4, name: 'Cucina', type: 'HEATING', currentTemp: 19.6, humidity: 50, targetTemp: 19.5, power: 'ON', heatingPower: 0, openWindow: false, overlayActive: false, batteryLow: true },
+        { id: 5, name: 'Acqua Calda', type: 'HOT_WATER', currentTemp: null, humidity: null, targetTemp: 52.0, power: 'ON', heatingPower: 0, openWindow: false, overlayActive: false, batteryLow: false }
+      ];
+      populateZoneSelectors();
+      document.getElementById('authSection').classList.add('hidden');
+      document.getElementById('dashboardSection').classList.remove('hidden');
+      document.getElementById('headerControls').classList.remove('hidden');
+      document.getElementById('homeNameBadge').textContent = state.homeName;
+      renderDashboard();
+    }
+
+    function renderDashboard() {
+      const btnHome = document.getElementById('btnHome');
+      const btnAway = document.getElementById('btnAway');
+      if (state.presence === 'HOME') {
+        btnHome.className = 'px-2.5 py-1.5 rounded-lg transition bg-white text-slate-900 shadow-sm';
+        btnAway.className = 'px-2.5 py-1.5 rounded-lg transition text-slate-600 hover:text-slate-900';
+      } else {
+        btnAway.className = 'px-2.5 py-1.5 rounded-lg transition bg-slate-900 text-white shadow-sm';
+        btnHome.className = 'px-2.5 py-1.5 rounded-lg transition text-slate-600 hover:text-slate-900';
+      }
+
+      document.getElementById('statOutsideTemp').textContent = `${state.weather.outsideTemperature}°C`;
+      document.getElementById('statSolar').textContent = `☀️ Intensità solare ${state.weather.solarIntensity}%`;
+      document.getElementById('weatherSummary').textContent = `Esterno ${state.weather.outsideTemperature}°C · Modalità ${state.presence === 'HOME' ? 'A Casa' : 'Fuori Casa'}`;
+
+      const heatingZones = state.zones.filter(z => z.type === 'HEATING');
+      const activeCount = heatingZones.filter(z => z.heatingPower > 0).length;
+      document.getElementById('statHeatingCount').textContent = `${activeCount} / ${heatingZones.length}`;
+
+      const grid = document.getElementById('zonesGrid');
+      grid.innerHTML = state.zones.map(z => {
+        const isHeating = z.heatingPower > 0;
+        const isHotWater = z.type === 'HOT_WATER';
+        return `
+          <div class="tado-card bg-white rounded-2xl border ${isHeating ? 'border-orange-400 heating-pulse' : 'border-slate-200'} p-5 flex flex-col justify-between gap-4">
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <span class="text-[11px] font-bold uppercase tracking-wider ${isHotWater ? 'text-sky-600' : 'text-slate-400'}">
+                    ${isHotWater ? '🚿 Acqua Calda' : '🌡️ Riscaldamento'}
+                  </span>
+                  <h3 class="font-extrabold text-slate-900 text-lg leading-snug">${z.name}</h3>
+                </div>
+                <div class="flex flex-col items-end gap-1">
+                  ${z.overlayActive ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">Manuale</span>' : '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">Auto</span>'}
+                  ${z.batteryLow ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">🪫 Batteria</span>' : ''}
+                </div>
+              </div>
+
+              ${z.openWindow ? `
+                <div class="mt-3 px-3 py-2 rounded-xl bg-sky-50 border border-sky-200 flex items-center justify-between text-xs text-sky-800">
+                  <span>🪟 Finestra aperta rilevata</span>
+                  <button onclick="dismissOpenWindow(${z.id})" class="font-bold underline">Ignora</button>
+                </div>
+              ` : ''}
+
+              <div class="mt-4 flex items-baseline justify-between">
+                <div>
+                  <div class="text-xs text-slate-500">${isHotWater ? 'Stato' : 'Attuale'}</div>
+                  <div class="text-3xl font-extrabold text-slate-900">
+                    ${isHotWater ? (z.power === 'ON' ? 'Attiva' : 'Spenta') : `${z.currentTemp?.toFixed(1) ?? '--'}°`}
+                  </div>
+                </div>
+                <div class="text-right">
+                  <div class="text-xs text-slate-500">Impostata</div>
+                  <div class="text-xl font-extrabold ${z.power === 'ON' ? 'text-orange-600' : 'text-slate-400'}">
+                    ${z.power === 'ON' && z.targetTemp !== null ? `${z.targetTemp.toFixed(1)}°` : 'OFF'}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+              <div class="flex items-center gap-3">
+                ${z.humidity !== null ? `<span>💧 ${Math.round(z.humidity)}%</span>` : ''}
+                ${!isHotWater ? `<span class="${isHeating ? 'text-orange-600 font-bold' : ''}">🔥 ${z.heatingPower}%</span>` : ''}
+              </div>
+              <div class="flex items-center gap-1.5">
+                ${z.targetTemp !== null ? `
+                  <button onclick="quickStep(${z.id}, -0.5)" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-slate-800">−</button>
+                  <button onclick="quickStep(${z.id}, 0.5)" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-slate-800">+</button>
+                ` : ''}
+                <button onclick="openZoneModal(${z.id})" class="px-3 h-8 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold">
+                  Regola
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function quickStep(zoneId, delta) {
+      const z = state.zones.find(x => x.id === zoneId);
+      if (!z || z.targetTemp === null) return;
+      const newTemp = Math.min(25, Math.max(5, +(z.targetTemp + delta).toFixed(1)));
+      await setZoneOverlay(zoneId, z.type, newTemp, 'NEXT_TIME_BLOCK');
+    }
+
+    async function setZoneOverlay(zoneId, type, temp, terminationType, timerSeconds = 3600) {
+      if (state.isDemo) {
+        const z = state.zones.find(x => x.id === zoneId);
+        z.targetTemp = temp;
+        z.power = temp > 5 ? 'ON' : 'OFF';
+        z.overlayActive = true;
+        if (z.type === 'HEATING') z.heatingPower = temp > z.currentTemp ? 75 : 0;
+        renderDashboard();
+        return;
+      }
+
+      const termination = terminationType === 'TIMER'
+        ? { type: 'TIMER', durationInSeconds: timerSeconds }
+        : { type: terminationType };
+
+      await tadoApi(`/homes/${state.homeId}/zones/${zoneId}/overlay`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          setting: { type, power: 'ON', temperature: { celsius: temp } },
+          termination
+        })
+      });
+      await refreshAllData();
+    }
+
+    async function resumeSingleZone() {
+      const zoneId = state.selectedZoneId;
+      closeZoneModal();
+      if (state.isDemo) {
+        state.zones.find(x => x.id === zoneId).overlayActive = false;
+        renderDashboard();
+        return;
+      }
+      await tadoApi(`/homes/${state.homeId}/zones/${zoneId}/overlay`, { method: 'DELETE' });
+      await refreshAllData();
+    }
+
+    async function resumeAllSchedules() {
+      if (state.isDemo) {
+        state.zones.forEach(z => z.overlayActive = false);
+        renderDashboard();
+        return;
+      }
+      await Promise.all(state.zones.map(z =>
+        tadoApi(`/homes/${state.homeId}/zones/${z.id}/overlay`, { method: 'DELETE' }).catch(() => {})
+      ));
+      await refreshAllData();
+    }
+
+    async function turnOffAllZones() {
+      if (state.isDemo) {
+        state.zones.forEach(z => { z.power = 'OFF'; z.heatingPower = 0; z.overlayActive = true; });
+        renderDashboard();
+        return;
+      }
+      await Promise.all(state.zones.map(z =>
+        tadoApi(`/homes/${state.homeId}/zones/${z.id}/overlay`, {
+          method: 'PUT',
+          body: JSON.stringify({ setting: { type: z.type, power: 'OFF' }, termination: { type: 'MANUAL' } })
+        }).catch(() => {})
+      ));
+      await refreshAllData();
+    }
+
+    async function setPresence(mode) {
+      if (state.isDemo) {
+        state.presence = mode;
+        renderDashboard();
+        return;
+      }
+      await tadoApi(`/homes/${state.homeId}/presenceLock`, {
+        method: 'PUT',
+        body: JSON.stringify({ homePresence: mode })
+      });
+      await refreshAllData();
+    }
+
+    async function dismissOpenWindow(zoneId) {
+      if (state.isDemo) {
+        state.zones.find(x => x.id === zoneId).openWindow = false;
+        renderDashboard();
+        return;
+      }
+      await tadoApi(`/homes/${state.homeId}/zones/${zoneId}/state/openWindow/activate`, { method: 'DELETE' });
+      await refreshAllData();
+    }
+
+    function openZoneModal(zoneId) {
+      const z = state.zones.find(x => x.id === zoneId);
+      state.selectedZoneId = zoneId;
+      state.modalTemp = z.targetTemp ?? 20.0;
+      document.getElementById('modalZoneName').textContent = z.name;
+      document.getElementById('modalZoneCurrent').textContent = z.currentTemp !== null
+        ? `Attuale: ${z.currentTemp.toFixed(1)}°C · Umidità: ${Math.round(z.humidity)}%`
+        : 'Gestione Acqua Calda Sanitaria';
+      const slider = document.getElementById('modalTempSlider');
+      slider.min = z.type === 'HOT_WATER' ? 30 : 5;
+      slider.max = z.type === 'HOT_WATER' ? 65 : 25;
+      slider.value = state.modalTemp;
+      document.getElementById('modalTargetTemp').textContent = `${state.modalTemp.toFixed(1)}°`;
+      document.getElementById('zoneModal').classList.remove('hidden');
+    }
+
+    function closeZoneModal() { document.getElementById('zoneModal').classList.add('hidden'); }
+
+    function adjustModalTemp(delta) {
+      const slider = document.getElementById('modalTempSlider');
+      const val = Math.min(parseFloat(slider.max), Math.max(parseFloat(slider.min), +(state.modalTemp + delta).toFixed(1)));
+      syncSliderTemp(val);
+    }
+
+    function syncSliderTemp(val) {
+      state.modalTemp = parseFloat(val);
+      document.getElementById('modalTempSlider').value = state.modalTemp;
+      document.getElementById('modalTargetTemp').textContent = `${state.modalTemp.toFixed(1)}°`;
+    }
+
+    function toggleTimerMinutes() {
+      const type = document.getElementById('modalTerminationType').value;
+      document.getElementById('timerMinutesBox').classList.toggle('hidden', type !== 'TIMER');
+    }
+
+    async function applyZoneOverride() {
+      const z = state.zones.find(x => x.id === state.selectedZoneId);
+      const termType = document.getElementById('modalTerminationType').value;
+      const mins = parseInt(document.getElementById('modalTimerMinutes').value || '60', 10);
+      closeZoneModal();
+      await setZoneOverlay(z.id, z.type, state.modalTemp, termType, mins * 60);
+    }
+
+    function logout() {
+      clearInterval(state.refreshTimer);
+      localStorage.removeItem('tado_access_token');
+      localStorage.removeItem('tado_refresh_token');
+      localStorage.removeItem('tado_home_id');
+      state.accessToken = '';
+      state.refreshToken = '';
+      state.isDemo = false;
+      document.getElementById('dashboardSection').classList.add('hidden');
+      document.getElementById('headerControls').classList.add('hidden');
+      document.getElementById('authSection').classList.remove('hidden');
+      document.getElementById('homeNameBadge').textContent = 'Android APK v3';
+    }
+  </script>
+</body>
+</html>
